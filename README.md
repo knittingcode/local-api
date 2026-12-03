@@ -106,5 +106,23 @@ checkout is elsewhere. The integration test builds and launches the SDK
 example and uses real loopback HTTP connections. It also launches a separate
 scripted wire peer for invalid replies, cancellation, and admission failures.
 Run the SDK suite with `python3 -m unittest discover -v` in the SDK checkout
-with `jsonschema` installed. Engine CI needs the repository Actions secret
-`LOCAL_API_SDK_READ_TOKEN` with read access to the private SDK checkout.
+with `jsonschema` installed. Engine CI runs formatting, Clippy, locked tests
+and a locked release build. It checks out the public SDK at a pinned commit
+and compares the versioned manifest schemas.
+
+## Releases and security
+
+Engine 0.1.0 uses plugin wire 1.0. Review the engine and SDK integration before
+updating the SDK pin. Build from the reviewed engine commit with `make build`
+and check `target/release/local-api --version`. Release approval and publishing
+are manual. Engine, SDK and plugin versions advance independently.
+
+HTTP binds to loopback. Keep the read and write bearer credentials in their
+private XDG files. Plugin approval grants specific capabilities, and the engine
+validates requests, responses and events against the approved contract. See
+[Security](SECURITY.md) and [Contributing](CONTRIBUTING.md).
+
+Copy [the example service settings](examples/service.env) to the XDG config
+path above to customize a user service. If startup fails, check `local-api
+doctor`, the user journal and whether another process is using the configured
+port.

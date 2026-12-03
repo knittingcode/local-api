@@ -5,14 +5,14 @@ SDK_DIR ?= ../local-api-sdk
 export LOCAL_API_SDK_DIR := $(abspath $(SDK_DIR))
 
 build:
-	$(CARGO) build --release
+	$(CARGO) build --locked --release
 
 test:
-	$(CARGO) test --all-targets --all-features
+	$(CARGO) test --locked --all-targets --all-features
 
 lint:
 	$(CARGO) fmt --check
-	$(CARGO) clippy --all-targets --all-features -- -D warnings
+	$(CARGO) clippy --locked --all-targets --all-features -- -D warnings
 
 run:
 	$(CARGO) run -- serve

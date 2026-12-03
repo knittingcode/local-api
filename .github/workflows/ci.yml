@@ -18,7 +18,6 @@ jobs:
         with:
           repository: knittingcode/local-api-sdk
           ref: 5078e5c6e39d538dff9259ef9c96ee302ea872e9
-          token: ${{ secrets.LOCAL_API_SDK_READ_TOKEN }}
           path: local-api-sdk
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
