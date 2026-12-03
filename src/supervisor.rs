@@ -95,14 +95,20 @@ pub enum Outcome {
     Error(u16),
 }
 
-pub async fn reconcile(paths: Paths, registry: Registry, stop: CancellationToken) {
+pub async fn reconcile(
+    paths: Paths,
+    registry: Registry,
+    stop: CancellationToken,
+    mut refresh: mpsc::Receiver<oneshot::Sender<()>>,
+) {
     let tracker = TaskTracker::new();
     let mut timer = interval(Duration::from_secs(1));
     loop {
-        tokio::select! {
+        let completed = tokio::select! {
             _ = stop.cancelled() => break,
-            _ = timer.tick() => {}
-        }
+            _ = timer.tick() => None,
+            Some(completed) = refresh.recv() => Some(completed),
+        };
         let mut approvals = BTreeMap::new();
         match fs::read_dir(paths.approvals()) {
             Ok(files) => {
@@ -173,6 +179,9 @@ pub async fn reconcile(paths: Paths, registry: Registry, stop: CancellationToken
             if phase == "starting" {
                 tracker.spawn(supervise(paths.clone(), entry));
             }
+        }
+        if let Some(completed) = completed {
+            let _ = completed.send(());
         }
     }
     tracker.close();

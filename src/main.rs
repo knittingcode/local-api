@@ -20,7 +20,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, UnixListener, UnixStream},
     signal::unix::{SignalKind, signal},
-    sync::Semaphore,
+    sync::{Semaphore, mpsc, oneshot},
     time::timeout,
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -189,7 +189,13 @@ async fn serve(paths: Paths, port: u16) -> Result<()> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let tasks = TaskTracker::new();
-    tasks.spawn(supervisor::reconcile(paths, registry.clone(), stop.clone()));
+    let (refresh, requests) = mpsc::channel(16);
+    tasks.spawn(supervisor::reconcile(
+        paths,
+        registry.clone(),
+        stop.clone(),
+        requests,
+    ));
     let connections = Arc::new(Semaphore::new(128));
     let controls = Arc::new(Semaphore::new(16));
     tracing::info!(port, "loopback API listening");
@@ -227,9 +233,10 @@ async fn serve(paths: Paths, port: u16) -> Result<()> {
                         continue;
                     }
                     let registry = registry.clone();
+                    let refresh = refresh.clone();
                     tasks.spawn(async move {
                         let _permit = permit;
-                        let _ = timeout(Duration::from_secs(2), control_status(stream, registry, port)).await;
+                        let _ = timeout(Duration::from_secs(2), control_status(stream, registry, port, refresh)).await;
                     });
                 }
                 Err(error) => break Err(error.into()),
@@ -250,10 +257,22 @@ impl Drop for ControlFile<'_> {
     }
 }
 
-async fn control_status(mut stream: UnixStream, registry: Registry, port: u16) -> Result<()> {
+async fn control_status(
+    mut stream: UnixStream,
+    registry: Registry,
+    port: u16,
+    refresh: mpsc::Sender<oneshot::Sender<()>>,
+) -> Result<()> {
     let mut command = [0; 7];
     stream.read_exact(&mut command).await?;
     ensure!(&command == b"status\n", "invalid control request");
+    // Include approvals committed before this request, even between poll ticks.
+    let (completed, reconciled) = oneshot::channel();
+    refresh
+        .send(completed)
+        .await
+        .context("registry unavailable")?;
+    reconciled.await.context("registry refresh interrupted")?;
     let plugins: Vec<_> = registry
         .read()
         .unwrap()

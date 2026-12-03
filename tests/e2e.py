@@ -97,8 +97,25 @@ def run(binary, sdk, root):
         return target
 
     log = root / "engine.log"
-    with log.open("w") as output:
-        engine = subprocess.Popen([binary, "serve", "--port", str(port)], env=env, stdout=output, stderr=output)
+
+    def start_engine():
+        with log.open("a") as output:
+            return subprocess.Popen(
+                [binary, "serve", "--port", str(port)], env=env, stdout=output, stderr=output
+            )
+
+    def stop_engine(engine):
+        if engine.poll() is None:
+            engine.terminate()
+            try:
+                engine.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                engine.kill()
+                engine.wait()
+                raise
+        assert engine.returncode == 0, "engine exited unexpectedly"
+
+    engine = start_engine()
     try:
         assert wait_for(lambda: request("GET", "/health")) == (200, {"status": "ok"})
         assert json.loads(cli("status").stdout)["plugins"] == []
@@ -122,6 +139,9 @@ def run(binary, sdk, root):
         assert cli("plugins", "install", invalid, check=False).returncode != 0
 
         install(bundle, "example.read")
+        # A successful install must be visible to the next owner CLI request.
+        assert state("example")["approvedScopes"] == ["example.read"]
+        assert [entry["id"] for entry in json.loads(cli("plugins", "list").stdout)] == ["example"]
         wait_for(lambda: state("example")["state"] == "ready")
         assert request("GET", "/api/v1/events?topic=example%2Fgreeting.sent.v1", read)[0] == 403
         assert request("GET", "/example/hello", read)[0] == 200
@@ -166,9 +186,10 @@ def run(binary, sdk, root):
             conn.close()
 
         cli("plugins", "disable", "example")
-        wait_for(lambda: state("example")["state"] == "disabled")
+        assert state("example")["state"] == "disabled"
         assert request("GET", "/example/status", read)[0] == 503
         cli("plugins", "enable", "example")
+        assert state("example")["enabled"] is True
         wait_for(lambda: state("example")["state"] == "ready")
 
         for plugin, phase in (("bad-id", "registration_denied"), ("bad-version", "incompatible")):
@@ -198,21 +219,17 @@ def run(binary, sdk, root):
             assert request("GET", "/example/status", read)[0] == 200
         finally:
             conn.close()
+        shutil.rmtree(bundle)
+        stop_engine(engine)
+        engine = start_engine()
+        assert wait_for(lambda: request("GET", "/health")) == (200, {"status": "ok"})
+        wait_for(lambda: state("example")["state"] == "ready")
+        assert request("GET", "/example/echo/test", read) == (200, {"value": "test"})
     except Exception:
         print(log.read_text(), file=sys.stderr)
         raise
     finally:
-        if engine.poll() is None:
-            engine.terminate()
-            try:
-                engine.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                engine.kill()
-                engine.wait()
-                raise
-            assert engine.returncode == 0
-        else:
-            assert engine.returncode == 0, "engine exited unexpectedly"
+        stop_engine(engine)
 
 
 if __name__ == "__main__":

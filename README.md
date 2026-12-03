@@ -57,9 +57,18 @@ local-api plugins disable example
 local-api plugins enable example
 ```
 
-The enabled setting is reconciled by the running engine within one polling
-interval under normal operation. If the restart circuit opens, disable the
-plugin, wait for the CLI to report `disabled`, then enable it again.
+The running engine picks up installs and enable or disable changes without
+a restart. CLI status queries refresh the registry before reporting it, so
+`plugins inspect` and `plugins list` can show a newly installed plugin while
+its worker is still starting. HTTP discovery also refreshes on the engine's
+one-second polling interval. Routes become available after the worker
+registers. If the restart circuit opens, disable the plugin and inspect it
+to confirm it is disabled, then enable it again.
+
+The engine stores approvals in the Local API XDG config directory and copies
+approved bundles into the Local API XDG data directory. You can remove the
+source bundle after installation. Use the same `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, and `XDG_RUNTIME_DIR` for the CLI and systemd service.
 The server starts and reports readiness with an empty registry.
 
 ## HTTP and SSE

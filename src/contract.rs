@@ -307,7 +307,7 @@ fn schema(value: &Value, document: &Value) -> Result<Schema> {
         jsonschema::draft202012::meta::is_valid(&expanded),
         "invalid JSON schema"
     );
-    Ok(jsonschema::draft202012::options()
+    jsonschema::draft202012::options()
         .should_validate_formats(false)
         .with_pattern_options(
             jsonschema::PatternOptions::regex()
@@ -315,7 +315,7 @@ fn schema(value: &Value, document: &Value) -> Result<Schema> {
                 .dfa_size_limit(65_536),
         )
         .build(&expanded)
-        .map_err(|_| anyhow::anyhow!("invalid JSON schema"))?)
+        .map_err(|_| anyhow::anyhow!("invalid JSON schema"))
 }
 
 fn expand(value: &Value, document: &Value, depth: usize, budget: &mut usize) -> Result<Value> {

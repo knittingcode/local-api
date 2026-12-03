@@ -120,7 +120,7 @@ fn validate_integers(bytes: &[u8]) -> Result<()> {
                     ensure!(
                         std::str::from_utf8(token)?
                             .parse::<i64>()
-                            .is_ok_and(|value| value.unsigned_abs() <= (1 << 53) - 1),
+                            .is_ok_and(|value| value.unsigned_abs() < (1 << 53)),
                         "integer outside interoperable range"
                     );
                 }
