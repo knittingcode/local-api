@@ -1,0 +1,35 @@
+name: Engine CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: local-api
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: knittingcode/local-api-sdk
+          ref: 5078e5c6e39d538dff9259ef9c96ee302ea872e9
+          token: ${{ secrets.LOCAL_API_SDK_READ_TOKEN }}
+          path: local-api-sdk
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - working-directory: local-api-sdk
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sdk-venv"
+          "$RUNNER_TEMP/sdk-venv/bin/pip" install 'jsonschema==4.23.0'
+          "$RUNNER_TEMP/sdk-venv/bin/python" -m unittest discover -v
+      - working-directory: local-api
+        run: |
+          cmp src/manifest.schema.json ../local-api-sdk/schemas/manifest.schema.json
+          make lint
+          make test
+          make build
